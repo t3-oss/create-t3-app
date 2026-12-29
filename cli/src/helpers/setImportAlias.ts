@@ -24,7 +24,10 @@ export const setImportAlias = (projectDir: string, importAlias: string) => {
 
       const data = fs.readFileSync(filePath, "utf8");
       if (data.includes("~/")) {
-        fs.writeFileSync(filePath, data.replaceAll("~/", normalizedImportAlias));
+        fs.writeFileSync(
+          filePath,
+          data.replaceAll("~/", normalizedImportAlias)
+        );
       }
     }
   }
