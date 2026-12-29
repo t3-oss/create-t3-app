@@ -1,30 +1,36 @@
 import fs from "fs";
 import path from "path";
 
-function replaceTextInFiles(
-  directoryPath: string,
-  search: string,
-  replacement: string
-): void {
-  const files = fs.readdirSync(directoryPath);
-
-  files.forEach((file) => {
-    const filePath = path.join(directoryPath, file);
-    if (fs.statSync(filePath).isDirectory()) {
-      replaceTextInFiles(filePath, search, replacement);
-    } else {
-      const data = fs.readFileSync(filePath, "utf8");
-      const updatedData = data.replace(new RegExp(search, "g"), replacement);
-      fs.writeFileSync(filePath, updatedData, "utf8");
-    }
-  });
-}
-
 export const setImportAlias = (projectDir: string, importAlias: string) => {
   const normalizedImportAlias = importAlias
     .replace(/\*/g, "") // remove any wildcards (~/* -> ~/)
-    .replace(/[^/]$/, "$&/"); // ensure trailing slash (@ -> ~/)
+    .replace(/[^/]$/, "$&/"); // ensure trailing slash (@ -> @/)
 
-  // update import alias in any files if not using the default
-  replaceTextInFiles(projectDir, `~/`, normalizedImportAlias);
+  // Only the root configs and source files contain aliases. Reading assets
+  // such as public/favicon.ico as UTF-8 and writing them back corrupts them.
+  function updateAliases(dir: string) {
+    const atRoot = dir === projectDir;
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const filePath = path.join(dir, entry.name);
+      if (entry.isDirectory() && (!atRoot || entry.name === "src")) {
+        updateAliases(filePath);
+        continue;
+      }
+
+      const isTarget = atRoot
+        ? entry.name === "tsconfig.json" || entry.name === "drizzle.config.ts"
+        : /\.[jt]sx?$/.test(entry.name);
+      if (!entry.isFile() || !isTarget) continue;
+
+      const data = fs.readFileSync(filePath, "utf8");
+      if (data.includes("~/")) {
+        fs.writeFileSync(
+          filePath,
+          data.replaceAll("~/", normalizedImportAlias)
+        );
+      }
+    }
+  }
+
+  updateAliases(projectDir);
 };
